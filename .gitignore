@@ -34,3 +34,12 @@ Thumbs.db
 /cmake-build-debug
 *.VC.db
 release-notes.html
+
+# Local build/deploy scratch — machine-specific (junction paths, System32
+# DLL swap, VS install path); kept on disk but not for upstream.
+/deps/
+/_build_fix.bat
+/deploy_tsf.ps1
+/deploy_launch.cmd
+/revert_tsf.ps1
+/*_result.txt
