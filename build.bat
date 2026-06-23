@@ -2,9 +2,9 @@
 
 setlocal
 
-if not exist env.bat copy env.bat.template env.bat
+if not exist "%~dp0env.bat" copy "%~dp0env.bat.template" "%~dp0env.bat"
 
-if exist env.bat call env.bat
+if exist "%~dp0env.bat" call "%~dp0env.bat"
 
 if not defined WEASEL_VERSION set WEASEL_VERSION=1.1.4
 if not defined WEASEL_BUILD set WEASEL_BUILD=0
