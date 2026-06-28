@@ -1,6 +1,26 @@
 ﻿#include "stdafx.h"
 #include <string>
 
+namespace {
+
+UINT RimePathCodePage()
+{
+	const HMODULE rime = GetModuleHandleW(L"rime.dll");
+	return rime && GetProcAddress(rime, "rime_get_typeduck_profile_api")
+		? CP_UTF8 : CP_ACP;
+}
+
+template <size_t Size>
+const char* EncodeRimePath(const std::wstring& value, char (&buffer)[Size])
+{
+	buffer[0] = '\0';
+	WideCharToMultiByte(RimePathCodePage(), 0, value.c_str(), -1, buffer,
+		static_cast<int>(Size), NULL, NULL);
+	return buffer;
+}
+
+}  // namespace
+
 std::wstring WeaselUserDataPath() {
 	WCHAR path[MAX_PATH] = {0};
 	const WCHAR KEY[] = L"Software\\Rime\\TypeDuck";
@@ -24,19 +44,22 @@ std::wstring WeaselUserDataPath() {
 }
 
 const char* weasel_shared_data_dir() {
-	static char path[MAX_PATH] = {0};
-	GetModuleFileNameA(NULL, path, _countof(path));
-	std::string str_path(path);
-	size_t k = str_path.find_last_of("/\\");
-	strcpy_s(path + k + 1, _countof(path) - (k + 1), "data");
-	return path;
+	static char path[MAX_PATH * 4] = {0};
+	WCHAR module_path[MAX_PATH] = {0};
+	if (!GetModuleFileNameW(NULL, module_path, _countof(module_path)))
+		return "";
+	std::wstring data_path(module_path);
+	const size_t k = data_path.find_last_of(L"/\\");
+	if (k == std::wstring::npos)
+		return "";
+	data_path.replace(k + 1, std::wstring::npos, L"data");
+	return EncodeRimePath(data_path, path);
 }
 
 const char* weasel_user_data_dir() {
-	static char path[MAX_PATH] = {0};
-	// Windows wants multi-byte file paths in native encoding
-	WideCharToMultiByte(CP_ACP, 0, WeaselUserDataPath().c_str(), -1, path, _countof(path) - 1, NULL, NULL);
-	return path;
+	static char path[MAX_PATH * 4] = {0};
+	// librime expects Windows ACP paths; Yune's Rust boundary expects UTF-8.
+	return EncodeRimePath(WeaselUserDataPath(), path);
 }
 
 std::string GetCustomResource(const char *name, const char *type)

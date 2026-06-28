@@ -7,6 +7,7 @@
 #include "HorizontalLayout.h"
 #include "FullScreenLayout.h"
 #include "VHorizontalLayout.h"
+#include <CandidateComment.h>
 #include <StringAlgorithm.hpp>
 #include <boost/algorithm/string/join.hpp>
 
@@ -730,9 +731,8 @@ bool WeaselPanel::_DrawCandidates(CDCHandle &dc, bool back)
 			if (candidateFieldRects.empty())
 				continue;
 
-			const std::wstring& comment = comments.at(i).str;
-			const size_t jyutpingStartPos = comment.find(L'\f');
-			const bool containsJyutping = jyutpingStartPos != std::wstring::npos && comment.length() > jyutpingStartPos + 1;
+			const std::wstring comment = i < comments.size() ? comments[i].str : L"";
+			const CandidateCommentParts comment_parts = ParseCandidateComment(comment);
 
 			// Draw labels
 			const std::wstring& label = m_layout->GetLabelText(labels, (int)i, m_style.label_text_format.c_str());
@@ -743,23 +743,19 @@ bool WeaselPanel::_DrawCandidates(CDCHandle &dc, bool back)
 			// Draw texts, hints and comments
 			const std::wstring& text = candidates.at(i).str;
 			if (!comment.empty()) {
-				const bool isReverseLookup = comment[0] == L'\v';
+				const bool isReverseLookup = comment_parts.is_reverse_lookup;
 				if (!isReverseLookup || m_hintPanel->isHintEnabled(StatusHintColumn::Reverse)) {
-					std::wstring commentPart = comment.substr(isReverseLookup, jyutpingStartPos - isReverseLookup);
-					commentPart.erase(std::remove(commentPart.begin(), commentPart.end(), L'\v'), commentPart.end());
+					const std::wstring& commentPart = comment_parts.display_comment;
 					if (!commentPart.empty()) {
 						_TextOut(candidateFieldRects[0].comment, commentPart, comment_text_color, pDWR->pCommentTextFormat);
 					}
 				}
-				if (containsJyutping) {
+				if (comment_parts.has_romanization) {
 					const bool showHint = m_hintPanel->isHintEnabled(StatusHintColumn::Jyutping) || !m_hintPanel->neverShowRomanization() && isReverseLookup;
-					const std::wstring cantonese = comment.substr(jyutpingStartPos + 1);
-					if (cantonese[0] == L'\r') {
-						std::vector<std::wstring> lines;
-						split(lines, cantonese.substr(1), L"\r");
+					if (comment_parts.is_rich_payload) {
 						std::vector<InfoMultiHint> entries;
 						size_t j = 0;
-						for (std::wstring& entry : lines) {
+						for (const std::wstring& entry : comment_parts.rich_entries) {
 							InfoMultiHint info(entry);
 							const bool infoIsDictionaryEntry = m_hintPanel->isDictionaryEntry(&info);
 							if (infoIsDictionaryEntry) entries.push_back(info);
@@ -796,7 +792,7 @@ bool WeaselPanel::_DrawCandidates(CDCHandle &dc, bool back)
 					} else {
 						_TextOut(candidateFieldRects[0].text, text, candidate_text_color, pDWR->pTextFormat, m_style.character_spacing * showHint);
 						if (showHint) {
-							_TextOut(candidateFieldRects[0].hint, cantonese, hint_text_color, pDWR->pHintTextFormat);
+							_TextOut(candidateFieldRects[0].hint, comment_parts.romanization, hint_text_color, pDWR->pHintTextFormat);
 						}
 					}
 				} else {

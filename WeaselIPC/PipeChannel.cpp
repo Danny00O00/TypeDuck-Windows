@@ -52,8 +52,25 @@ bool PipeChannelBase::_Ensure()
 HANDLE PipeChannelBase::_Connect(const wchar_t *name)
 {
 	HANDLE pipe = INVALID_HANDLE_VALUE;
-	while (_Invalid(pipe = _TryConnect()))
-		::WaitNamedPipe(name, 500);
+	constexpr DWORD kConnectTimeoutMs = 2000;
+	constexpr DWORD kRetryIntervalMs = 100;
+	const ULONGLONG deadline = GetTickCount64() + kConnectTimeoutMs;
+	while (_Invalid(pipe)) {
+		pipe = ::CreateFile(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+		if (!_Invalid(pipe))
+			break;
+
+		const DWORD error = ::GetLastError();
+		if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND)
+			throw error;
+		if (GetTickCount64() >= deadline)
+			throw static_cast<DWORD>(ERROR_TIMEOUT);
+
+		if (error == ERROR_PIPE_BUSY)
+			::WaitNamedPipe(name, kRetryIntervalMs);
+		else
+			::Sleep(kRetryIntervalMs);
+	}
 	DWORD mode = PIPE_READMODE_MESSAGE;
 	if (!SetNamedPipeHandleState(pipe, &mode, NULL, NULL)) {
 		_ThrowLastError;
@@ -131,4 +148,3 @@ HANDLE PipeChannelBase::_ConnectServerPipe(std::wstring &pn)
 	}
 	return pipe;
 }
-

@@ -135,7 +135,7 @@ if %build_weasel% == 0 goto end
 
 cd /d %WEASEL_ROOT%
 
-set WEASEL_PROJECT_PROPERTIES=BOOST_ROOT PLATFORM_TOOLSET
+set WEASEL_PROJECT_PROPERTIES=BOOST_ROOT PLATFORM_TOOLSET WINSPARKLE_ROOT
 
 if not exist weasel.props (
   cscript.exe render.js weasel.props %WEASEL_PROJECT_PROPERTIES%

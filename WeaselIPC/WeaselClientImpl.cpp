@@ -51,6 +51,10 @@ void ClientImpl::_InitializeClientInfo()
 
 bool ClientImpl::Connect(ServerLauncher const& launcher)
 {
+	if (channel.Connect())
+		return true;
+	if (!launcher || !launcher())
+		return false;
 	return channel.Connect();
 }
 

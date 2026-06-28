@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include <regex>
 #include <map>
+#include <array>
 #include <StringAlgorithm.hpp>
 
 MultiHintPanel* volatile MultiHintPanel::instance = nullptr;
@@ -72,31 +73,40 @@ bool MultiHintPanel::isDictionaryEntry(InfoMultiHint* info) const {
 
 InfoMultiHint::InfoMultiHint(const std::wstring& input) {
 	boost::tokenizer<boost::escaped_list_separator<wchar_t>, std::wstring::const_iterator, std::wstring> columns(input);
-	auto column = columns.begin();
-	MatchInputBuffer = *column++;
-	Honzi = *column++;
-	Jyutping = *column++;
-	PronOrder = *column++;
-	Sandhi = *column++;
-	LitColReading = *column++;
+	std::array<std::wstring, 18> values;
+	size_t value_index = 0;
+	for (const std::wstring& column : columns) {
+		if (value_index >= values.size())
+			break;
+		values[value_index++] = column;
+	}
+	MatchInputBuffer = values[0];
+	Honzi = values[1];
+	Jyutping = values[2];
+	PronOrder = values[3];
+	Sandhi = values[4];
+	LitColReading = values[5];
 
 	Properties = InfoProperties();
-	Properties.PartOfSpeech = *column++;
-	Properties.Register = *column++;
-	Properties.Label = *column++;
-	Properties.Normalized = *column++;
-	Properties.Written = *column++;
-	Properties.Vernacular = *column++;
-	Properties.Collocation = *column++;
+	Properties.PartOfSpeech = values[6];
+	Properties.Register = values[7];
+	Properties.Label = values[8];
+	Properties.Normalized = values[9];
+	Properties.Written = values[10];
+	Properties.Vernacular = values[11];
+	Properties.Collocation = values[12];
 
 	Properties.Definition = InfoDefinition();
-	Properties.Definition.Eng = *column++;
-	Properties.Definition.Urd = *column++;
-	Properties.Definition.Nep = *column++;
-	Properties.Definition.Hin = *column++;
-	Properties.Definition.Ind = *column++;
-	Jyutping = std::regex_replace(Jyutping, std::wregex(L"\\d"), L"$& ");
-	Jyutping.pop_back();
+	Properties.Definition.Eng = values[13];
+	Properties.Definition.Urd = values[14];
+	Properties.Definition.Nep = values[15];
+	Properties.Definition.Hin = values[16];
+	Properties.Definition.Ind = values[17];
+	if (!Jyutping.empty()) {
+		Jyutping = std::regex_replace(Jyutping, std::wregex(L"\\d"), L"$& ");
+		if (!Jyutping.empty() && Jyutping.back() == L' ')
+			Jyutping.pop_back();
+	}
 }
 
 const static std::vector<std::pair<std::wstring, std::wstring InfoProperties::*> > otherData = {

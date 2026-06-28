@@ -22,11 +22,36 @@
 #define USE_CANGJIE3_VALUE "common:/use_cangjie3"
 
 namespace {
+using ConfigListAppendStringFn = Bool (*)(RimeConfig*, const char*, const char*);
+
+// Yune keeps fork-only helpers outside the stable RimeApi ABI. Resolve the
+// optional profile API at runtime while retaining compatibility with legacy
+// TypeDuck librime builds that export RimeConfigListAppendString directly.
+using GetTypeDuckProfileApiFn = RimeTypeDuckProfileApi* (*)();
+
+ConfigListAppendStringFn ResolveConfigListAppendString()
+{
+	HMODULE rime_module = GetModuleHandleW(L"rime.dll");
+	if (!rime_module)
+		return nullptr;
+
+	auto get_profile_api = reinterpret_cast<GetTypeDuckProfileApiFn>(
+		GetProcAddress(rime_module, "rime_get_typeduck_profile_api"));
+	if (get_profile_api) {
+		RimeTypeDuckProfileApi* typeduck_api = get_profile_api();
+		if (typeduck_api && typeduck_api->config_list_append_string) {
+			return typeduck_api->config_list_append_string;
+		}
+	}
+
+	return reinterpret_cast<ConfigListAppendStringFn>(
+		GetProcAddress(rime_module, "RimeConfigListAppendString"));
+}
+
 Bool ConfigListAppendString(RimeConfig* config, const char* key, const char* value)
 {
-	RimeTypeDuckProfileApi* typeduck_api = rime_get_typeduck_profile_api();
-	return typeduck_api && typeduck_api->config_list_append_string
-		&& typeduck_api->config_list_append_string(config, key, value);
+	ConfigListAppendStringFn append_string = ResolveConfigListAppendString();
+	return append_string && append_string(config, key, value);
 }
 }
 

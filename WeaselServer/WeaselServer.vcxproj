@@ -505,5 +505,9 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
+    <Import Project="$(WINSPARKLE_ROOT)\build\native\WinSparkle.targets" Condition="'$(WINSPARKLE_ROOT)' != '' and Exists('$(WINSPARKLE_ROOT)\build\native\WinSparkle.targets')" />
   </ImportGroup>
+  <Target Name="CopyWinSparkleRuntime" AfterTargets="Build" Condition="'$(WINSPARKLE_ROOT)' != '' and Exists('$(WINSPARKLE_ROOT)\build\native\$(Platform)\WinSparkle.dll')">
+    <Copy SourceFiles="$(WINSPARKLE_ROOT)\build\native\$(Platform)\WinSparkle.dll" DestinationFiles="$(OutDir)WinSparkle.dll" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

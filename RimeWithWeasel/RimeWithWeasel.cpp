@@ -60,7 +60,6 @@ RimeWithWeaselHandler::RimeWithWeaselHandler(weasel::UI *ui)
 	: m_ui(ui)
 	, m_active_session(0)
 	, m_disabled(true)
-	, m_global_ascii_mode(false)
 	, _UpdateUICallback(NULL)
 {
 	_Setup();
@@ -132,10 +131,7 @@ void RimeWithWeaselHandler::Finalize()
 {
 	m_active_session = 0;
 	m_disabled = true;
-	{
-		std::lock_guard<std::mutex> lock(m_ascii_mutex);
-		m_sessions.clear();
-	}
+	m_ascii_mode_sync.Clear();
 	LOG(INFO) << "Finalizing la rime.";
 	RimeFinalize();
 }
@@ -167,25 +163,25 @@ UINT RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat)
 	RIME_STRUCT(RimeStatus, status);
 	if (RimeGetStatus(session_id, &status))
 	{
-		std::string schema_id = status.schema_id;
-		m_last_schema_id = schema_id;
-		_LoadSchemaSpecificSettings(schema_id);
-		{
-			// set inline_preedit option
-			bool inline_preedit = m_ui->style().inline_preedit && _IsSessionTSF(session_id);	
-			RimeSetOption(session_id, "inline_preedit", Bool(inline_preedit));
-			// show soft cursor on weasel panel but not inline
-			RimeSetOption(session_id, "soft_cursor", Bool(!inline_preedit));
-			// set inline_preedit option end
+		if (status.schema_id) {
+			std::string schema_id = status.schema_id;
+			m_last_schema_id = schema_id;
+			_LoadSchemaSpecificSettings(schema_id);
+			{
+				// set inline_preedit option
+				bool inline_preedit = m_ui->style().inline_preedit && _IsSessionTSF(session_id);
+				RimeSetOption(session_id, "inline_preedit", Bool(inline_preedit));
+				// show soft cursor on weasel panel but not inline
+				RimeSetOption(session_id, "soft_cursor", Bool(!inline_preedit));
+				// set inline_preedit option end
+			}
 		}
+		RimeFreeStatus(&status);
 	}
 	// 新視窗/程式建立 session 時,登記並立即採用全域中/英模式
 	// (在 RimeCreateSession 觸發的 InitializeOptions 之後執行,故會覆蓋任何 reset)
-	{
-		std::lock_guard<std::mutex> lock(m_ascii_mutex);
-		m_sessions.insert(session_id);
-		RimeSetOption(session_id, "ascii_mode", Bool(m_global_ascii_mode));
-	}
+	const bool ascii_mode = m_ascii_mode_sync.AddSession(session_id);
+	RimeSetOption(session_id, "ascii_mode", Bool(ascii_mode));
 	// show session's welcome message :-) if any
 	if (eat) {
 		_Respond(session_id, eat);
@@ -198,10 +194,7 @@ UINT RimeWithWeaselHandler::AddSession(LPWSTR buffer, EatLine eat)
 UINT RimeWithWeaselHandler::RemoveSession(UINT session_id)
 {
 	if (m_ui) m_ui->Hide();
-	{
-		std::lock_guard<std::mutex> lock(m_ascii_mutex);
-		m_sessions.erase(session_id);
-	}
+	m_ascii_mode_sync.RemoveSession(session_id);
 	if (m_disabled) return 0;
 	DLOG(INFO) << "Remove session: session_id = " << session_id;
 	// TODO: force committing? otherwise current composition would be lost
@@ -255,10 +248,7 @@ void RimeWithWeaselHandler::FocusIn(DWORD client_caps, UINT session_id)
 	DLOG(INFO) << "Focus in: session_id = " << session_id << ", client_caps = " << client_caps;
 	if (m_disabled) return;
 	// 焦點切到此視窗時,套用全域中/英模式(讓模式跨視窗保持)
-	{
-		std::lock_guard<std::mutex> lock(m_ascii_mutex);
-		RimeSetOption(session_id, "ascii_mode", Bool(m_global_ascii_mode));
-	}
+	RimeSetOption(session_id, "ascii_mode", Bool(m_ascii_mode_sync.GetMode()));
 	_UpdateUI(session_id);
 	m_active_session = session_id;
 }
@@ -400,15 +390,10 @@ void RimeWithWeaselHandler::EndMaintenance()
 // 不必等到下次 FocusIn 才套用。source_session 已由呼叫端自行設定,故跳過。
 void RimeWithWeaselHandler::_SyncGlobalAsciiMode(UINT source_session, bool ascii_mode)
 {
-	std::lock_guard<std::mutex> lock(m_ascii_mutex);
-	if (m_global_ascii_mode == ascii_mode)
-		return;
-	m_global_ascii_mode = ascii_mode;
-	for (UINT sid : m_sessions)
-	{
-		if (sid != source_session)
-			RimeSetOption(sid, "ascii_mode", Bool(ascii_mode));
-	}
+	const std::vector<weasel::AsciiModeSync::SessionId> targets =
+		m_ascii_mode_sync.SetMode(source_session, ascii_mode);
+	for (UINT session_id : targets)
+		RimeSetOption(session_id, "ascii_mode", Bool(ascii_mode));
 }
 
 void RimeWithWeaselHandler::SetOption(UINT session_id, const std::string & opt, bool val)

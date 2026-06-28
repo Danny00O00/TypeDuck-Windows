@@ -13,6 +13,7 @@ ReleaseHant/
 /output/*.txt
 /output/*.bat
 /output/archives
+/output/data
 /lib/*.lib
 /include/glog
 /include/rime*.h

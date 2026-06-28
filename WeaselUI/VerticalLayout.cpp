@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "VerticalLayout.h"
+#include <CandidateComment.h>
 #include <StringAlgorithm.hpp>
 #include <boost/algorithm/string/join.hpp>
 
@@ -118,29 +119,24 @@ void weasel::VerticalLayout::DoLayout(CDCHandle dc, DirectWriteResources* pDWR)
 		label_width = max(label_width, labelSize[i].cx);
 
 		const std::wstring& text = candidates.at(i).str;
-		const std::wstring& comment = comments.at(i).str;
-		const size_t jyutpingStartPos = comment.find(L'\f');
-		const bool containsJyutping = jyutpingStartPos != std::wstring::npos && comment.length() > jyutpingStartPos + 1;
+		const std::wstring comment = i < comments.size() ? comments[i].str : L"";
+		const CandidateCommentParts comment_parts = ParseCandidateComment(comment);
 
 		if (!comment.empty()) {
-			const bool isReverseLookup = comment[0] == L'\v';
+			const bool isReverseLookup = comment_parts.is_reverse_lookup;
 			if (!isReverseLookup || _multiHintPanel->isHintEnabled(StatusHintColumn::Reverse)) {
-				std::wstring commentPart = comment.substr(isReverseLookup, jyutpingStartPos - isReverseLookup);
-				commentPart.erase(std::remove(commentPart.begin(), commentPart.end(), L'\v'), commentPart.end());
+				const std::wstring& commentPart = comment_parts.display_comment;
 				if (!commentPart.empty()) {
 					GetTextSizeDW(commentPart, pDWR->pCommentTextFormat, pDWR, &commentSize[i]);
 					comment_group_0_width = max(comment_group_0_width, commentSize[i].cx);
 					hasComment = true;
 				}
 			}
-			if (containsJyutping) {
+			if (comment_parts.has_romanization) {
 				const bool showHint = _multiHintPanel->isHintEnabled(StatusHintColumn::Jyutping) || !_multiHintPanel->neverShowRomanization() && isReverseLookup;
-				const std::wstring cantonese = comment.substr(jyutpingStartPos + 1);
-				if (cantonese[0] == L'\r') {
-					std::vector<std::wstring> lines;
-					split(lines, cantonese.substr(1), L"\r");
+				if (comment_parts.is_rich_payload) {
 					std::vector<InfoMultiHint> entries;
-					for (std::wstring& entry : lines) {
+					for (const std::wstring& entry : comment_parts.rich_entries) {
 						InfoMultiHint info(entry);
 						const bool infoIsDictionaryEntry = _multiHintPanel->isDictionaryEntry(&info);
 						if (infoIsDictionaryEntry) entries.push_back(info);
@@ -175,14 +171,14 @@ void weasel::VerticalLayout::DoLayout(CDCHandle dc, DirectWriteResources* pDWR)
 							dictionary_entries = entries;
 						}
 					}
-					if (lines.empty()) {
+					if (comment_parts.rich_entries.empty()) {
 						push_back();
 						j++;
 					}
 				} else {
 					push_back();
 					GetTextSizeDW(text, pDWR->pTextFormat, pDWR, &textSize[j], _style.character_spacing * showHint);
-					if (showHint) GetTextSizeDW(cantonese, pDWR->pHintTextFormat, pDWR, &hintSize[j]);
+					if (showHint) GetTextSizeDW(comment_parts.romanization, pDWR->pHintTextFormat, pDWR, &hintSize[j]);
 					ruby_width = max(ruby_width, max(hintSize[j].cx, textSize[j].cx));
 					j++;
 				}

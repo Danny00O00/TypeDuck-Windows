@@ -48,8 +48,6 @@ void ServerImpl::_Finailize()
 	{
 		DestroyWindow();
 	}
-
-	m_pRequestHandler->Finalize();
 }
 
 LRESULT ServerImpl::OnCreate(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
@@ -81,6 +79,7 @@ LRESULT ServerImpl::OnEndSystemSession(UINT uMsg, WPARAM wParam, LPARAM lParam, 
 	if (m_pRequestHandler)
 	{
 		m_pRequestHandler->Finalize();
+		m_pRequestHandler = nullptr;
 	}
 	return 0;
 }
@@ -134,6 +133,10 @@ int ServerImpl::Start()
 
 int ServerImpl::Stop()
 {
+	if (m_pRequestHandler) {
+		m_pRequestHandler->Finalize();
+		m_pRequestHandler = nullptr;
+	}
 	_Finailize();
 	// quit the server
 	::ExitProcess(0);
@@ -209,7 +212,8 @@ DWORD ServerImpl::OnKeyEvent(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam
 
 DWORD ServerImpl::OnShutdownServer(WEASEL_IPC_COMMAND uMsg, DWORD wParam, DWORD lParam)
 {
-	Stop();
+	// HandlePipeMessage posts WM_CLOSE after the pipe response has been flushed.
+	// Stop() calls ExitProcess, so it must not run on this worker thread.
 	return 0;
 }
 
@@ -313,6 +317,7 @@ template<typename _Resp>
 void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp)
 {
 	DWORD result;
+	const bool shutdown_requested = pipe_msg.Msg == WEASEL_IPC_SHUTDOWN_SERVER;
 
 	MAP_PIPE_MSG_HANDLE(pipe_msg.Msg, pipe_msg.wParam, pipe_msg.lParam)
 		PIPE_MSG_HANDLE(WEASEL_IPC_ECHO, OnEcho)
@@ -331,6 +336,8 @@ void ServerImpl::HandlePipeMessage(PipeMessage pipe_msg, _Resp resp)
 	END_MAP_PIPE_MSG_HANDLE(result);
 
 	resp(result);
+	if (shutdown_requested)
+		PostMessage(WM_CLOSE);
 }
 
 PipeServer::PipeServer(std::wstring &&pn_cmd, SECURITY_ATTRIBUTES *s)

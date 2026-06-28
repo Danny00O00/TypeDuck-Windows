@@ -3,6 +3,7 @@
   <PropertyGroup Label="UserMacros">
     <BOOST_ROOT>$BOOST_ROOT</BOOST_ROOT>
     <PLATFORM_TOOLSET>$PLATFORM_TOOLSET</PLATFORM_TOOLSET>
+    <WINSPARKLE_ROOT>$WINSPARKLE_ROOT</WINSPARKLE_ROOT>
     <PYTHON_HOME>C:\Python312</PYTHON_HOME>
   </PropertyGroup>
   <PropertyGroup>
@@ -16,6 +17,10 @@
     </BuildMacro>
     <BuildMacro Include="PLATFORM_TOOLSET">
       <Value>$(PLATFORM_TOOLSET)</Value>
+      <EnvironmentVariable>true</EnvironmentVariable>
+    </BuildMacro>
+    <BuildMacro Include="WINSPARKLE_ROOT">
+      <Value>$(WINSPARKLE_ROOT)</Value>
       <EnvironmentVariable>true</EnvironmentVariable>
     </BuildMacro>
     <BuildMacro Include="PYTHON_HOME">
